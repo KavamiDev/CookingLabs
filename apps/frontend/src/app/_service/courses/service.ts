@@ -12,6 +12,8 @@ export interface Lesson {
   position: number;
   // Only in the course details: did the logged-in user mark this lesson as completed?
   completed?: boolean;
+  // Only in the course details: did the logged-in student fail the quiz (and never pass it)?
+  quizFailed?: boolean;
 }
 
 // Progress of the logged-in user in a course, computed by the API

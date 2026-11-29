@@ -2,7 +2,7 @@
 // from next/headers, so it must never be imported in a "use client" file.
 import { throwApiError } from "@/app/_service/courses/service";
 import { fetchWithSession } from "@/app/_service/fetch-with-session";
-import type { QuizToTake, QuizWithAnswers } from "./service";
+import type { LastAttempt, QuizToTake, QuizWithAnswers } from "./service";
 
 // The quiz of a lesson with its right answers (admins only). null: the lesson has no quiz yet.
 export async function fetchQuizWithAnswers(
@@ -30,6 +30,24 @@ export async function fetchQuizToTake(
   }
   if (!response.ok) {
     await throwApiError(response, "fetch quiz to take");
+  }
+  return response.json();
+}
+
+// The last attempt of the logged-in student, with its wrong questions (students only).
+// null: no attempt yet.
+export async function fetchLastAttempt(
+  courseId: number,
+  lessonId: number,
+): Promise<LastAttempt | null> {
+  const response = await fetchWithSession(
+    `/api/courses/${courseId}/lessons/${lessonId}/quiz/attempts/last`,
+  );
+  if (response.status === 404) {
+    return null;
+  }
+  if (!response.ok) {
+    await throwApiError(response, "fetch last attempt");
   }
   return response.json();
 }

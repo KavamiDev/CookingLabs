@@ -1,4 +1,5 @@
 import {
+  getApiRateLimit,
   getFrontendUrl,
   getJwtSecret,
   getLoginRateLimit,
@@ -55,6 +56,14 @@ describe("getMailConfig", () => {
       resendApiKey: "re_123",
       from: "École <a@b.fr>",
     });
+  });
+});
+
+describe("getApiRateLimit", () => {
+  it("defaults to 100 requests per minute, reads the limit and throws on an invalid value", () => {
+    expect(getApiRateLimit({})).toBe(100);
+    expect(getApiRateLimit({ API_RATE_LIMIT: "10000" })).toBe(10000);
+    expect(() => getApiRateLimit({ API_RATE_LIMIT: "-5" })).toThrow("API_RATE_LIMIT");
   });
 });
 

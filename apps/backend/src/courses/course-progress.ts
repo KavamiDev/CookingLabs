@@ -18,3 +18,15 @@ export function summarizeProgress(
     resumeLessonId: notCompleted[0] ?? null,
   };
 }
+
+// Lessons whose quiz this student failed: at least one attempt, and none passed.
+// A success stays acquired: a failed attempt after a success does not count.
+export function failedQuizLessonIds(
+  attempts: { lessonId: number; passed: boolean }[],
+): Set<number> {
+  const attempted = new Set(attempts.map((attempt) => attempt.lessonId));
+  const passed = new Set(
+    attempts.filter((attempt) => attempt.passed).map((attempt) => attempt.lessonId),
+  );
+  return new Set([...attempted].filter((lessonId) => !passed.has(lessonId)));
+}

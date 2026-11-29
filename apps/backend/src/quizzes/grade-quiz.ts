@@ -15,6 +15,8 @@ export type QuizGrade = {
   totalQuestions: number;
   // Percentage of right questions, rounded down (2 out of 3 = 66, not 67)
   score: number;
+  // Ids of the wrong questions, in quiz order: shown to the student after a failure
+  missedQuestionIds: number[];
 };
 
 // Checks that the answers match the quiz: every question answered once, only with its own choices,
@@ -61,16 +63,31 @@ export function checkAnswers(questions: QuizQuestionToGrade[], answers: Submitte
 // nothing else (a "multiple" question with one right choice missing, or one wrong choice
 // added, is wrong).
 export function gradeQuiz(questions: QuizQuestionToGrade[], answers: SubmittedAnswer[]): QuizGrade {
-  let correctCount = 0;
+  const missedQuestionIds: number[] = [];
   for (const question of questions) {
     const checked = new Set(answers.find((item) => item.questionId === question.id)?.choiceIds);
     const isRight = question.choices.every((choice) => choice.isCorrect === checked.has(choice.id));
-    if (isRight) {
-      correctCount++;
+    if (!isRight) {
+      missedQuestionIds.push(question.id);
     }
   }
 
   const totalQuestions = questions.length;
+  const correctCount = totalQuestions - missedQuestionIds.length;
   const score = totalQuestions === 0 ? 0 : Math.floor((correctCount * 100) / totalQuestions);
-  return { correctCount, totalQuestions, score };
+  return { correctCount, totalQuestions, score, missedQuestionIds };
+}
+
+// The database keeps only the checked choices of an attempt (AttemptAnswer rows).
+// This groups them back by question, to grade a saved attempt again with gradeQuiz.
+export function answersFromChoiceIds(
+  questions: QuizQuestionToGrade[],
+  choiceIds: number[],
+): SubmittedAnswer[] {
+  return questions.map((question) => ({
+    questionId: question.id,
+    choiceIds: question.choices
+      .filter((choice) => choiceIds.includes(choice.id))
+      .map((choice) => choice.id),
+  }));
 }

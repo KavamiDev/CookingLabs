@@ -65,7 +65,7 @@ async function answer(page: Page, choices: { radio?: string[]; checkbox?: string
   await page.getByRole("button", { name: "Valider mes réponses" }).click();
 }
 
-test("a student fails the quiz, tries again, passes it and the lesson is completed", async ({
+test("a student fails the quiz, sees the wrong question, tries again and passes", async ({
   page,
   browser,
 }) => {
@@ -101,16 +101,40 @@ test("a student fails the quiz, tries again, passes it and the lesson is complet
     await expect(result).toContainText("66 %");
     await expect(result).toContainText("2 bonnes réponses sur 3 · seuil de réussite : 70 %");
     await expect(result).toContainText("Échoué");
+    // The wrong question is shown, never its right answers
+    await expect(result).toContainText(
+      "Question 2 : Quels ingrédients entrent dans une pâte brisée ?",
+    );
+    await expect(result).not.toContainText("Question 1 :");
     await expect(student.getByRole("link", { name: "Leçon suivante" })).toHaveCount(0);
 
-    // Back to the lesson: still not completed
-    await student.getByRole("link", { name: "Revenir à la leçon" }).click();
+    // "Réessayer" empties the form on the same page
+    await student.getByRole("button", { name: "Réessayer" }).click();
+    await expect(student.getByRole("checkbox", { name: "Beurre", exact: true })).not.toBeChecked();
+
+    // Back to the lesson: the failure and the wrong question are shown there too
+    await student.goto(`/cours/${courseId}/lecons/${quizLessonId}/qcm`);
+    await student.waitForLoadState("networkidle");
+    await answer(student, {
+      radio: ["Farine T55", "Pour qu'elle se rétracte moins à la cuisson"],
+      checkbox: ["Farine", "Beurre"],
+    });
+    await expect(result).toContainText("Échoué");
+    await student.getByRole("link", { name: "Revoir la leçon" }).click();
+    await expect(quizSection.getByText("QCM échoué : 66 %")).toBeVisible();
     await expect(
-      quizSection.getByText("Réussissez le QCM pour terminer cette leçon."),
+      quizSection.getByText("Question 2 : Quels ingrédients entrent dans une pâte brisée ?"),
     ).toBeVisible();
 
-    // Second attempt: everything right
-    await quizSection.getByRole("link", { name: "Passer le QCM" }).click();
+    // The list of lessons of the course flags the failed quiz, with a text
+    await student.goto(`/cours/${courseId}`);
+    const lessons = visible(student.getByRole("listitem"));
+    await expect(lessons.filter({ hasText: "Pâte brisée" })).toContainText("QCM échoué");
+    await expect(lessons.filter({ hasText: "Fonçage" })).not.toContainText("QCM échoué");
+    await student.goto(`/cours/${courseId}/lecons/${quizLessonId}`);
+
+    // New attempt: everything right
+    await quizSection.getByRole("link", { name: "Réessayer le QCM" }).click();
     await student.waitForLoadState("networkidle");
     await answer(student, {
       radio: ["Farine T55", "Pour qu'elle se rétracte moins à la cuisson"],
@@ -122,11 +146,14 @@ test("a student fails the quiz, tries again, passes it and the lesson is complet
     await student.getByRole("link", { name: "Leçon suivante" }).click();
     await expect(visible(student.getByRole("heading", { name: "Fonçage" }))).toBeVisible();
 
-    // The progress of the course went up: 1 lesson out of 2
+    // The progress of the course went up, and the failure flag is gone
     await student.goto(`/cours/${courseId}`);
     await expect(student.getByText("50 % · 1 leçon sur 2")).toBeVisible();
+    await expect(lessons.filter({ hasText: "Pâte brisée" })).toContainText("Terminée");
+    await expect(lessons.filter({ hasText: "Pâte brisée" })).not.toContainText("QCM échoué");
     await student.goto(`/cours/${courseId}/lecons/${quizLessonId}`);
     await expect(quizSection.getByText("✓ Leçon terminée : QCM réussi")).toBeVisible();
+    await expect(quizSection.getByText("QCM échoué")).toHaveCount(0);
   } finally {
     await studentContext.close();
     // Useful when the tests reuse an API already started with the development database

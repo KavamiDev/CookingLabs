@@ -11,6 +11,8 @@ const env = {
   PORT: "3001",
   // All the test browsers log in from localhost: the limit of 10 logins per minute would block them
   LOGIN_RATE_LIMIT: "1000",
+  // Same for the other routes: the whole suite makes more than 100 requests per minute
+  API_RATE_LIMIT: "10000",
 };
 
 execSync("node_modules/.bin/prisma migrate deploy", { env, stdio: "inherit" });

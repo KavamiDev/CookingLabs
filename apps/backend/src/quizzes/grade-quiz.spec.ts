@@ -1,5 +1,10 @@
 import { BadRequestException } from "@nestjs/common";
-import { checkAnswers, gradeQuiz, type QuizQuestionToGrade } from "./grade-quiz.js";
+import {
+  answersFromChoiceIds,
+  checkAnswers,
+  gradeQuiz,
+  type QuizQuestionToGrade,
+} from "./grade-quiz.js";
 
 // Question 10: single, right choice 101. Question 20: multiple, right choices 201 and 202.
 // Question 30: single, right choice 302.
@@ -55,6 +60,7 @@ describe("gradeQuiz", () => {
       correctCount: 3,
       totalQuestions: 3,
       score: 100,
+      missedQuestionIds: [],
     });
   });
 
@@ -64,7 +70,10 @@ describe("gradeQuiz", () => {
       { questionId: 20, choiceIds: [201] },
       { questionId: 30, choiceIds: [302] },
     ];
-    expect(gradeQuiz(QUESTIONS, missing).correctCount).toBe(2);
+    expect(gradeQuiz(QUESTIONS, missing)).toMatchObject({
+      correctCount: 2,
+      missedQuestionIds: [20],
+    });
 
     const extra = [
       { questionId: 10, choiceIds: [101] },
@@ -93,7 +102,20 @@ describe("gradeQuiz", () => {
       correctCount: 0,
       totalQuestions: 3,
       score: 0,
+      missedQuestionIds: [10, 20, 30],
     });
+  });
+});
+
+describe("answersFromChoiceIds", () => {
+  it("groups the saved choices by question, and grades them like the sent answers", () => {
+    const answers = answersFromChoiceIds(QUESTIONS, [302, 201, 101]);
+    expect(answers).toEqual([
+      { questionId: 10, choiceIds: [101] },
+      { questionId: 20, choiceIds: [201] },
+      { questionId: 30, choiceIds: [302] },
+    ]);
+    expect(gradeQuiz(QUESTIONS, answers).missedQuestionIds).toEqual([20]);
   });
 });
 

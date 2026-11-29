@@ -222,6 +222,7 @@ describe("A student takes the quiz of a lesson (real PostgreSQL database)", () =
       passed: false,
       correctCount: 1,
       totalQuestions: 2,
+      missedQuestions: [{ number: 2, text: "Quels ingrédients ?" }],
     });
 
     const attempt = await prisma.quizAttempt.findUniqueOrThrow({
@@ -302,5 +303,94 @@ describe("A student takes the quiz of a lesson (real PostgreSQL database)", () =
       .expect(409);
     expect(res.body.message).toBe("Réussissez le QCM pour terminer cette leçon");
     await agent.put(`/api/courses/${courseId}/lessons/${plainLessonId}/progress`).expect(204);
+  });
+
+  it("the last attempt gives the wrong questions, never the right answers", async () => {
+    const { agent } = await newStudent();
+    const quiz = await takeQuiz(agent);
+    const lastUrl = `${quizUrl()}/attempts/last`;
+
+    // No attempt yet
+    await agent.get(lastUrl).expect(404);
+
+    // First attempt: everything wrong. Second (the last one): only question 2 wrong.
+    await agent
+      .post(`${quizUrl()}/attempts`)
+      .send({ answers: answersFor(quiz, [["T150"], ["Levure"]]) })
+      .expect(201);
+    await agent
+      .post(`${quizUrl()}/attempts`)
+      .send({ answers: answersFor(quiz, [["T55"], ["Beurre", "Levure"]]) })
+      .expect(201);
+
+    const res = await agent.get(lastUrl).expect(200);
+    expect(res.body).toEqual({
+      attemptId: expect.any(Number),
+      score: 50,
+      passThreshold: 70,
+      passed: false,
+      correctCount: 1,
+      totalQuestions: 2,
+      missedQuestions: [{ number: 2, text: "Quels ingrédients ?" }],
+      submittedAt: expect.any(String),
+    });
+    expect(JSON.stringify(res.body)).not.toContain("isCorrect");
+  });
+
+  it("a student never reads the attempt of another student", async () => {
+    const first = await newStudent();
+    const quiz = await takeQuiz(first.agent);
+    await first.agent
+      .post(`${quizUrl()}/attempts`)
+      .send({ answers: answersFor(quiz, [["T150"], ["Levure"]]) })
+      .expect(201);
+
+    // The other student of the same group has no attempt: 404, not the first one's attempt
+    const second = await newStudent();
+    await second.agent.get(`${quizUrl()}/attempts/last`).expect(404);
+    // Outside the groups: 403. Visitor: 401. Admin: 403 (attempts belong to students).
+    const outsider = await loginAs(OUTSIDER_EMAIL);
+    await outsider.get(`${quizUrl()}/attempts/last`).expect(403);
+    await request(app.getHttpServer()).get(`${quizUrl()}/attempts/last`).expect(401);
+    const admin = await loginAs(ADMIN_EMAIL);
+    await admin.get(`${quizUrl()}/attempts/last`).expect(403);
+  });
+
+  it("the course flags a failed quiz, and the flag disappears after a success", async () => {
+    const { agent } = await newStudent();
+    const quiz = await takeQuiz(agent);
+    const lessonsOf = async () =>
+      (await agent.get(`/api/courses/${courseId}`).expect(200)).body.lessons.map(
+        (lesson: { title: string; completed: boolean; quizFailed: boolean }) => ({
+          title: lesson.title,
+          completed: lesson.completed,
+          quizFailed: lesson.quizFailed,
+        }),
+      );
+
+    expect(await lessonsOf()).toEqual([
+      { title: "La pâte brisée", completed: false, quizFailed: false },
+      { title: "Le fonçage", completed: false, quizFailed: false },
+    ]);
+
+    await agent
+      .post(`${quizUrl()}/attempts`)
+      .send({ answers: answersFor(quiz, [["T150"], ["Beurre", "Sel"]]) })
+      .expect(201);
+    expect((await lessonsOf())[0]).toEqual({
+      title: "La pâte brisée",
+      completed: false,
+      quizFailed: true,
+    });
+
+    await agent
+      .post(`${quizUrl()}/attempts`)
+      .send({ answers: answersFor(quiz, [["T55"], ["Beurre", "Sel"]]) })
+      .expect(201);
+    expect((await lessonsOf())[0]).toEqual({
+      title: "La pâte brisée",
+      completed: true,
+      quizFailed: false,
+    });
   });
 });

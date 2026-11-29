@@ -2,7 +2,8 @@ import Link from "next/link";
 import type { Lesson } from "@/app/_service/courses/service";
 
 // Read-only list of the lessons of a course (students): each title opens the lesson,
-// a check mark follows the lessons the student completed
+// a check mark follows the lessons the student completed, a cross the failed quizzes.
+// Always a text next to the symbol: the colour alone is not enough (colour blindness).
 export function LessonsList({ courseId, lessons }: { courseId: number; lessons: Lesson[] }) {
   return (
     <div className="flex flex-col gap-4 border-t pt-6">
@@ -19,6 +20,11 @@ export function LessonsList({ courseId, lessons }: { courseId: number; lessons: 
               {lesson.completed && (
                 <span className="text-sm text-green-700">
                   <span aria-hidden="true">✓</span> Terminée
+                </span>
+              )}
+              {lesson.quizFailed && (
+                <span className="text-sm font-medium text-red-700">
+                  <span aria-hidden="true">✗</span> QCM échoué
                 </span>
               )}
             </li>

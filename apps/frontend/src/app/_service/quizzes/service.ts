@@ -48,4 +48,16 @@ export interface AttemptResult {
   passed: boolean;
   correctCount: number;
   totalQuestions: number;
+  // The wrong questions, numbered from 1 (the right answers are never sent)
+  missedQuestions: MissedQuestion[];
+}
+
+export interface MissedQuestion {
+  number: number;
+  text: string;
+}
+
+// The last attempt of the logged-in student (GET .../quiz/attempts/last)
+export interface LastAttempt extends AttemptResult {
+  submittedAt: string;
 }

@@ -67,6 +67,18 @@ export class QuizzesController {
     return this.quizzesService.findForStudent(request.user, courseId, lessonId);
   }
 
+  // Students only: their own last attempt, with the wrong questions (404 when none yet)
+  @UseGuards(AuthGuard, RolesGuard)
+  @Roles(["student"])
+  @Get("attempts/last")
+  findLastAttempt(
+    @Param("courseId", ParseIntPipe) courseId: number,
+    @Param("lessonId", ParseIntPipe) lessonId: number,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.quizzesService.findLastAttempt(request.user, courseId, lessonId);
+  }
+
   // Students only: sends the answers, the server computes the score. Unlimited attempts.
   @UseGuards(AuthGuard, RolesGuard)
   @Roles(["student"])
