@@ -50,10 +50,13 @@ const QUIZ_FOR_STUDENT = {
 // The wrong questions of an attempt, numbered like the student sees them (from 1).
 // Only the number and the text: the right answers are never sent, the student can try again.
 function describeMissedQuestions(questions: { id: number; text: string }[], grade: QuizGrade) {
-  return questions
-    .map((question, index) => ({ id: question.id, number: index + 1, text: question.text }))
-    .filter((question) => grade.missedQuestionIds.includes(question.id))
-    .map(({ number, text }) => ({ number, text }));
+  const missed: { number: number; text: string }[] = [];
+  questions.forEach((question, index) => {
+    if (grade.missedQuestionIds.includes(question.id)) {
+      missed.push({ number: index + 1, text: question.text });
+    }
+  });
+  return missed;
 }
 
 // Business logic for quizzes: the controller only receives the request and calls this service
