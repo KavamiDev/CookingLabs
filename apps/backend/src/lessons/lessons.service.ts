@@ -9,6 +9,15 @@ import { CourseAccessService } from "../courses/course-access.service.js";
 import { PrismaService } from "../prisma/prisma.service.js";
 import { sanitizeLessonHtml } from "./sanitize-lesson-html.js";
 
+// Same rule for the import and the edit: the HTML is cleaned, and must not be empty afterwards
+function cleanHtml(html: string): string {
+  const htmlContent = sanitizeLessonHtml(html).trim();
+  if (htmlContent === "") {
+    throw new BadRequestException("Le contenu est vide après nettoyage");
+  }
+  return htmlContent;
+}
+
 // Business logic for lessons: the controller only receives the request and calls this service
 @Injectable()
 export class LessonsService {
@@ -19,10 +28,7 @@ export class LessonsService {
 
   // Saves the cleaned HTML as the last lesson of the course
   async importHtml(courseId: number, title: string, html: string) {
-    const htmlContent = sanitizeLessonHtml(html).trim();
-    if (htmlContent === "") {
-      throw new BadRequestException("Le fichier est vide après nettoyage");
-    }
+    const htmlContent = cleanHtml(html);
 
     return this.prisma.$transaction(async (tx) => {
       // FOR UPDATE locks the course: two imports at the same time cannot get the same position
@@ -42,6 +48,27 @@ export class LessonsService {
         data: { courseId, title, htmlContent, position: (lastLesson?.position ?? 0) + 1 },
         select: { id: true, title: true, position: true },
       });
+    });
+  }
+
+  // Changes the title and the HTML of a lesson (admins). Only these two fields are written:
+  // the position, the progress of the students and the quiz of the lesson are kept.
+  // 404 when the lesson does not exist or belongs to another course.
+  async update(courseId: number, lessonId: number, title: string, html: string) {
+    const htmlContent = cleanHtml(html);
+
+    const lesson = await this.prisma.lesson.findFirst({
+      where: { id: lessonId, courseId },
+      select: { id: true },
+    });
+    if (!lesson) {
+      throw new NotFoundException("Leçon introuvable");
+    }
+    // Returns the cleaned result, so the admin sees what was really saved
+    return this.prisma.lesson.update({
+      where: { id: lessonId },
+      data: { title, htmlContent },
+      select: { id: true, title: true, position: true, htmlContent: true },
     });
   }
 

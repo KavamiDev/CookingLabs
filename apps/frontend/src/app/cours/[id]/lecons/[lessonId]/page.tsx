@@ -47,6 +47,15 @@ async function LessonDetails({ params }: { params: LessonParams }) {
         <h1 className="font-heading text-3xl font-semibold tracking-tight sm:text-4xl">
           {lesson.title}
         </h1>
+        {user.role === "admin" && (
+          <div>
+            <Button asChild variant="outline" size="sm">
+              <Link href={`/cours/${lesson.course.id}/lecons/${lesson.id}/modifier`}>
+                Modifier la leçon
+              </Link>
+            </Button>
+          </div>
+        )}
       </div>
 
       {/* The API cleans this HTML with sanitize-html (no scripts, no onclick...) before sending it */}
