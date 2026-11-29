@@ -77,3 +77,42 @@ test("the admin downloads the template, fixes an error, then imports the student
     bts.getByRole("listitem").filter({ hasText: `ines.diallo.${stamp}@exemple.fr` }),
   ).toBeVisible();
 });
+
+test("when an e-mail cannot be sent, the admin copies the activation link", async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await login(page, ADMIN);
+  // Simulated answer of the API: the e-mail service failed for one student.
+  // (The real case is tested in apps/backend/test/users-import.integration.spec.ts.)
+  const link = "http://localhost:3000/activation?token=lien-de-demo";
+  await page.route("**/api/users/import", (route) =>
+    route.fulfill({
+      status: 201,
+      contentType: "application/json",
+      body: JSON.stringify({
+        created: 1,
+        groupsCreated: [],
+        invitationFailures: [{ email: "eleve@exemple.fr", link }],
+      }),
+    }),
+  );
+
+  await page.goto("/groupes");
+  await page.waitForLoadState("networkidle");
+  const importSection = page.locator("section").filter({ hasText: "Importer des élèves" });
+  await importSection.getByLabel("Fichier CSV").setInputFiles({
+    name: "eleves.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from("email,first_name,last_name,group\neleve@exemple.fr,,,CAP 1\n"),
+  });
+  await importSection.getByRole("button", { name: "Importer les élèves" }).click();
+
+  const status = importSection.getByRole("status");
+  await expect(status).toContainText("L'e-mail d'invitation n'a pas pu être envoyé");
+  await expect(status.getByLabel("Lien pour eleve@exemple.fr")).toHaveValue(link);
+  await status.getByRole("button", { name: "Copier le lien" }).click();
+  await expect(status.getByRole("button", { name: "Lien copié ✓" })).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(link);
+});

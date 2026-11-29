@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, Logger } from "@nestjs/common";
+import { BadRequestException, Injectable } from "@nestjs/common";
 import { Prisma, User } from "../generated/prisma/client.js";
 import { InvitationsService } from "../invitations/invitations.service.js";
 import { PrismaService } from "../prisma/prisma.service.js";
@@ -9,14 +9,13 @@ export type ImportReport = {
   created: number;
   // Groups that did not exist yet
   groupsCreated: string[];
-  // Accounts created, but whose e-mail could not be sent (the admin can send it again)
-  invitationFailures: string[];
+  // Accounts created, but whose e-mail could not be sent: the admin gets their activation
+  // link, to send it another way
+  invitationFailures: { email: string; link: string }[];
 };
 
 @Injectable()
 export class UsersService {
-  private readonly logger = new Logger(UsersService.name);
-
   constructor(
     private readonly prisma: PrismaService,
     private readonly invitations: InvitationsService,
@@ -98,14 +97,13 @@ export class UsersService {
     });
 
     // After the transaction: an e-mail cannot be "cancelled", so it is only sent once the
-    // accounts really exist. One failed e-mail does not stop the others.
-    const invitationFailures: string[] = [];
+    // accounts really exist. One failed e-mail does not stop the others (invite does not
+    // throw when the e-mail fails: it gives the link instead).
+    const invitationFailures: ImportReport["invitationFailures"] = [];
     for (const user of users) {
-      try {
-        await this.invitations.invite(user.id);
-      } catch (error) {
-        this.logger.error(`Invitation not sent to ${user.email}: ${error}`);
-        invitationFailures.push(user.email);
+      const result = await this.invitations.invite(user.id);
+      if (!result.emailSent) {
+        invitationFailures.push({ email: user.email, link: result.link });
       }
     }
 

@@ -1,5 +1,5 @@
 import { execSync } from "node:child_process";
-import { type INestApplication, ValidationPipe } from "@nestjs/common";
+import { type INestApplication, ServiceUnavailableException, ValidationPipe } from "@nestjs/common";
 import { HttpAdapterHost } from "@nestjs/core";
 import { Test } from "@nestjs/testing";
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from "@testcontainers/postgresql";
@@ -59,7 +59,9 @@ describe("Invitations: link by e-mail, then first password (real PostgreSQL data
   // The admin sends the invitation, the test reads the token in the "e-mail"
   async function inviteAndGetToken(userId: number) {
     const admin = await loginAs(ADMIN_EMAIL);
-    await admin.post("/api/invitations").send({ userId }).expect(204);
+    const res = await admin.post("/api/invitations").send({ userId }).expect(200);
+    // E-mail sent: the link is not given to the admin
+    expect(res.body).toEqual({ emailSent: true, link: null });
     const link = new URL(sentLinks[sentLinks.length - 1].link);
     return link.searchParams.get("token") ?? "";
   }
@@ -120,6 +122,25 @@ describe("Invitations: link by e-mail, then first password (real PostgreSQL data
     const days = ((user.inviteExpiresAt?.getTime() ?? 0) - Date.now()) / (24 * 3600 * 1000);
     expect(days).toBeGreaterThan(6.99);
     expect(days).toBeLessThanOrEqual(7);
+  });
+
+  it("gives the link to the admin when the e-mail cannot be sent, and this link works", async () => {
+    vi.spyOn(app.get(MailService), "sendInvitation").mockRejectedValue(
+      new ServiceUnavailableException(),
+    );
+    const userId = await createInvitedStudent("sans-mail@test.local");
+    const admin = await loginAs(ADMIN_EMAIL);
+
+    const res = await admin.post("/api/invitations").send({ userId }).expect(200);
+    expect(res.body).toEqual({
+      emailSent: false,
+      link: expect.stringMatching(/^http:\/\/localhost:3000\/activation\?token=/),
+    });
+
+    // The student opens the link given by the admin
+    const token = new URL(res.body.link).searchParams.get("token");
+    await accept({ token, password: NEW_PASSWORD }).expect(200);
+    await loginAs("sans-mail@test.local", NEW_PASSWORD);
   });
 
   it("refuses an unknown account, an account already activated and an invalid body", async () => {
