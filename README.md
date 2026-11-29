@@ -2,6 +2,8 @@
 
 Plateforme e-learning (LMS) pour former les salariés d'une entreprise.
 
+**Site en ligne : https://cookinglabs.vercel.app**
+
 ## Stack
 
 | Couche                      | Choix                                                                             |
