@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { requireUser } from "@/app/_service/auth/session";
 import { fetchCourses } from "@/app/_service/courses/queries";
 import type { Course } from "@/app/_service/courses/service";
+import { ProgressBar, ResumeButton } from "@/components/course-progress";
 import { Button } from "@/components/ui/button";
 
 export default function Courses() {
@@ -32,6 +33,7 @@ async function CoursesList() {
   }
   return (
     <>
+      {courses.length === 0 && <EmptyCourses isAdmin={user.role === "admin"} />}
       <div>
         {courses.map((course: Course) => (
           <div key={course.id} className="border-b py-4">
@@ -40,6 +42,13 @@ async function CoursesList() {
             </h2>
             <p className="text-muted-foreground">{course.description}</p>
             <p className="text-sm text-muted-foreground">{course.category}</p>
+            {/* Progress is for students: an admin does not follow the courses */}
+            {user.role === "student" && (
+              <div className="mt-3 flex flex-col gap-3">
+                <ProgressBar progress={course} courseTitle={course.title} />
+                <ResumeButton courseId={course.id} progress={course} />
+              </div>
+            )}
           </div>
         ))}
       </div>
@@ -53,5 +62,20 @@ async function CoursesList() {
         </div>
       )}
     </>
+  );
+}
+
+// No course to show: a student is not in any group yet, or their groups open no course
+function EmptyCourses({ isAdmin }: { isAdmin: boolean }) {
+  if (isAdmin) {
+    return <p className="text-muted-foreground">Aucun cours pour le moment.</p>;
+  }
+  return (
+    <div className="flex flex-col gap-2 rounded-lg border p-4">
+      <p className="font-semibold">Aucun cours ne vous est encore ouvert.</p>
+      <p className="text-muted-foreground">
+        Les cours sont ouverts par groupe. Demandez à un administrateur de vous ajouter à un groupe.
+      </p>
+    </div>
   );
 }
