@@ -1,4 +1,9 @@
-import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from "@nestjs/common";
 import type { JwtPayload } from "../auth/auth.guard.js";
 import { CourseAccessService } from "../courses/course-access.service.js";
 import { PrismaService } from "../prisma/prisma.service.js";
@@ -47,7 +52,7 @@ export class LessonsService {
 
     const lesson = await this.prisma.lesson.findFirst({
       where: { id: lessonId, courseId },
-      include: { course: { select: { id: true, title: true } } },
+      include: { course: { select: { id: true, title: true } }, quiz: { select: { id: true } } },
     });
     if (!lesson) {
       throw new NotFoundException("Lesson not found");
@@ -82,6 +87,8 @@ export class LessonsService {
       previousLesson,
       nextLesson,
       completed: progress !== null,
+      // With a quiz, the lesson is completed by passing it (not with the button)
+      hasQuiz: lesson.quiz !== null,
     };
   }
 
@@ -91,10 +98,14 @@ export class LessonsService {
 
     const lesson = await this.prisma.lesson.findFirst({
       where: { id: lessonId, courseId },
-      select: { id: true },
+      select: { id: true, quiz: { select: { id: true } } },
     });
     if (!lesson) {
       throw new NotFoundException("Lesson not found");
+    }
+    // A lesson with a quiz is completed by passing the quiz (QuizzesService.submitAttempt)
+    if (lesson.quiz) {
+      throw new ConflictException("Réussissez le QCM pour terminer cette leçon");
     }
 
     // skipDuplicates (ON CONFLICT DO NOTHING): a double click, even two requests at the same

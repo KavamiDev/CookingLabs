@@ -57,8 +57,17 @@ async function LessonDetails({ params }: { params: LessonParams }) {
       />
 
       {/* Students mark the lesson as completed themselves (opening it is not enough) */}
-      {user.role === "student" && (
+      {user.role === "student" && !lesson.hasQuiz && (
         <CompleteLessonButton
+          courseId={lesson.course.id}
+          lessonId={lesson.id}
+          completed={lesson.completed}
+        />
+      )}
+
+      {/* With a quiz, passing it completes the lesson (the button above is not shown) */}
+      {user.role === "student" && lesson.hasQuiz && (
+        <StudentQuiz
           courseId={lesson.course.id}
           lessonId={lesson.id}
           completed={lesson.completed}
@@ -100,6 +109,37 @@ async function AdminQuiz({ courseId, lessonId }: { courseId: number; lessonId: n
         <p className="text-muted-foreground">Cette leçon n'a pas encore de QCM.</p>
       )}
       <ImportQuizForm courseId={courseId} lessonId={lessonId} hasQuiz={quiz !== null} />
+    </section>
+  );
+}
+
+// Quiz of the lesson for a student: a link to take it, or the success once passed
+function StudentQuiz({
+  courseId,
+  lessonId,
+  completed,
+}: {
+  courseId: number;
+  lessonId: number;
+  completed: boolean;
+}) {
+  return (
+    <section aria-labelledby="student-quiz-heading" className="flex flex-col gap-3 border-t pt-6">
+      <h2 id="student-quiz-heading" className="font-semibold text-lg">
+        QCM de la leçon
+      </h2>
+      {completed ? (
+        <p className="font-semibold text-green-700">✓ Leçon terminée : QCM réussi</p>
+      ) : (
+        <p className="text-muted-foreground">Réussissez le QCM pour terminer cette leçon.</p>
+      )}
+      <div>
+        <Button asChild variant={completed ? "outline" : "default"}>
+          <Link href={`/cours/${courseId}/lecons/${lessonId}/qcm`}>
+            {completed ? "Repasser le QCM" : "Passer le QCM"}
+          </Link>
+        </Button>
+      </div>
     </section>
   );
 }
