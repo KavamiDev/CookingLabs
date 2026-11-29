@@ -24,3 +24,28 @@ export interface QuizWithAnswers {
 
 // Template offered to the admins, served from apps/frontend/public
 export const QUIZ_TEMPLATE_URL = "/modele-qcm.json";
+
+// A quiz as a student receives it (GET .../quiz/take): no isCorrect in the choices
+export interface QuizToTake {
+  id: number;
+  title: string | null;
+  passThreshold: number;
+  // Did the logged-in student already pass it?
+  passed: boolean;
+  questions: {
+    id: number;
+    text: string;
+    type: "single" | "multiple";
+    choices: { id: number; text: string }[];
+  }[];
+}
+
+// Result of an attempt, computed by the API (POST .../quiz/attempts)
+export interface AttemptResult {
+  attemptId: number;
+  score: number;
+  passThreshold: number;
+  passed: boolean;
+  correctCount: number;
+  totalQuestions: number;
+}

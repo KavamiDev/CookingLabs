@@ -1,17 +1,20 @@
 import {
+  Body,
   Controller,
   Get,
   Param,
   ParseIntPipe,
   Post,
+  Req,
   UploadedFile,
   UseGuards,
   UseInterceptors,
 } from "@nestjs/common";
 import { FileInterceptor } from "@nestjs/platform-express";
-import { AuthGuard } from "../auth/auth.guard.js";
+import { type AuthenticatedRequest, AuthGuard } from "../auth/auth.guard.js";
 import { Roles } from "../roles_guard/roles.decorator.js";
 import { RolesGuard } from "../roles_guard/roles.guard.js";
+import { SubmitAttemptDto } from "./dto/submit-attempt.dto.js";
 import { QuizzesService } from "./quizzes.service.js";
 import { readQuizFile } from "./read-quiz-file.js";
 import { validateQuiz } from "./validate-quiz.js";
@@ -42,7 +45,7 @@ export class QuizzesController {
   }
 
   // Admin only: the quiz with its right answers, to check the import.
-  // Students will get their own route, without the right answers.
+  // Students use GET .../quiz/take, without the right answers.
   @UseGuards(AuthGuard, RolesGuard)
   @Roles(["admin"])
   @Get()
@@ -51,5 +54,29 @@ export class QuizzesController {
     @Param("lessonId", ParseIntPipe) lessonId: number,
   ) {
     return this.quizzesService.findWithAnswers(courseId, lessonId);
+  }
+
+  // Logged-in users who can read the course: the quiz to answer, without the right answers
+  @UseGuards(AuthGuard)
+  @Get("take")
+  findForStudent(
+    @Param("courseId", ParseIntPipe) courseId: number,
+    @Param("lessonId", ParseIntPipe) lessonId: number,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.quizzesService.findForStudent(request.user, courseId, lessonId);
+  }
+
+  // Students only: sends the answers, the server computes the score. Unlimited attempts.
+  @UseGuards(AuthGuard, RolesGuard)
+  @Roles(["student"])
+  @Post("attempts")
+  submitAttempt(
+    @Param("courseId", ParseIntPipe) courseId: number,
+    @Param("lessonId", ParseIntPipe) lessonId: number,
+    @Body() body: SubmitAttemptDto,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.quizzesService.submitAttempt(request.user, courseId, lessonId, body.answers);
   }
 }

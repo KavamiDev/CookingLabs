@@ -22,6 +22,8 @@ export interface LessonDetails {
   nextLesson: LessonLink | null;
   // Did the logged-in user already mark this lesson as completed?
   completed: boolean;
+  // With a quiz, the student completes the lesson by passing it
+  hasQuiz: boolean;
 }
 
 // null: the course is not open to the student's groups (403 from the API)

@@ -1,6 +1,9 @@
 import { ConflictException, Injectable, NotFoundException } from "@nestjs/common";
+import type { JwtPayload } from "../auth/auth.guard.js";
+import { CourseAccessService } from "../courses/course-access.service.js";
 import type { Prisma } from "../generated/prisma/client.js";
 import { PrismaService } from "../prisma/prisma.service.js";
+import { checkAnswers, gradeQuiz, type SubmittedAnswer } from "./grade-quiz.js";
 import type { QuizFile } from "./validate-quiz.js";
 
 // What the admin sees: the questions in file order, with the right answers.
@@ -21,10 +24,30 @@ const QUIZ_WITH_ANSWERS = {
   },
 } satisfies Prisma.QuizSelect;
 
+// What a student sees: the same questions and choices, but WITHOUT isCorrect.
+// A separate select (and not QUIZ_WITH_ANSWERS minus a field) so the answers cannot leak by mistake.
+const QUIZ_FOR_STUDENT = {
+  id: true,
+  title: true,
+  passThreshold: true,
+  questions: {
+    orderBy: { position: "asc" },
+    select: {
+      id: true,
+      text: true,
+      type: true,
+      choices: { orderBy: { id: "asc" }, select: { id: true, text: true } },
+    },
+  },
+} satisfies Prisma.QuizSelect;
+
 // Business logic for quizzes: the controller only receives the request and calls this service
 @Injectable()
 export class QuizzesService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly courseAccess: CourseAccessService,
+  ) {}
 
   // Saves the quiz of a lesson, in one transaction: if anything fails, nothing is saved.
   // An existing quiz is replaced, unless students already answered it (their grades would be lost).
@@ -80,5 +103,82 @@ export class QuizzesService {
       throw new NotFoundException("Cette leçon n'a pas de QCM");
     }
     return quiz;
+  }
+
+  // The quiz of a lesson to answer it, without the right answers.
+  // Same access rule as the lesson: 403 for a student when the course is not open to their groups.
+  async findForStudent(user: JwtPayload, courseId: number, lessonId: number) {
+    await this.courseAccess.checkCanRead(user, courseId);
+    const quiz = await this.prisma.quiz.findFirst({
+      where: { lessonId, lesson: { courseId } },
+      select: QUIZ_FOR_STUDENT,
+    });
+    if (!quiz) {
+      throw new NotFoundException("Cette leçon n'a pas de QCM");
+    }
+
+    // Did this user already pass it? (a success stays acquired)
+    const passedAttempt = await this.prisma.quizAttempt.findFirst({
+      where: { quizId: quiz.id, userId: user.sub, passed: true },
+      select: { id: true },
+    });
+    return { ...quiz, passed: passedAttempt !== null };
+  }
+
+  // The student sends the answers: the server checks them, computes the score and saves the
+  // attempt. Passing the quiz completes the lesson (the progress of the course goes up).
+  async submitAttempt(
+    user: JwtPayload,
+    courseId: number,
+    lessonId: number,
+    answers: SubmittedAnswer[],
+  ) {
+    await this.courseAccess.checkCanRead(user, courseId);
+    // The right answers are read here, on the server: the browser never receives them
+    const quiz = await this.prisma.quiz.findFirst({
+      where: { lessonId, lesson: { courseId } },
+      select: QUIZ_WITH_ANSWERS,
+    });
+    if (!quiz) {
+      throw new NotFoundException("Cette leçon n'a pas de QCM");
+    }
+
+    checkAnswers(quiz.questions, answers);
+    const grade = gradeQuiz(quiz.questions, answers);
+    const passed = grade.score >= quiz.passThreshold;
+
+    // Transaction: the attempt, its answers and the progress are saved together
+    const attempt = await this.prisma.$transaction(async (tx) => {
+      const created = await tx.quizAttempt.create({
+        data: {
+          quizId: quiz.id,
+          userId: user.sub,
+          score: grade.score,
+          passed,
+          answers: {
+            create: answers.flatMap((answer) => answer.choiceIds.map((choiceId) => ({ choiceId }))),
+          },
+        },
+        select: { id: true },
+      });
+      if (passed) {
+        // skipDuplicates: passing a second time changes nothing
+        await tx.lessonProgress.createMany({
+          data: { userId: user.sub, lessonId },
+          skipDuplicates: true,
+        });
+      }
+      return created;
+    });
+
+    // The result only: which questions are wrong is for A012 (and the right answers are never sent)
+    return {
+      attemptId: attempt.id,
+      score: grade.score,
+      passThreshold: quiz.passThreshold,
+      passed,
+      correctCount: grade.correctCount,
+      totalQuestions: grade.totalQuestions,
+    };
   }
 }
