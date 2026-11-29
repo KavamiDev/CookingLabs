@@ -9,6 +9,7 @@ import {
   STUDENTS_TEMPLATE_URL,
 } from "@/app/_service/users/import-students";
 import { Button } from "@/components/ui/button";
+import { CopyLinkButton } from "./copy-link-button";
 
 export function ImportStudentsForm() {
   const router = useRouter();
@@ -81,10 +82,20 @@ export function ImportStudentsForm() {
               <p>Groupes créés : {report.groupsCreated.join(", ")}.</p>
             )}
             {report.invitationFailures.length > 0 && (
-              <p className="text-red-600">
-                L&apos;e-mail d&apos;invitation n&apos;a pas pu être envoyé à :{" "}
-                {report.invitationFailures.join(", ")}.
-              </p>
+              <div className="mt-2 flex flex-col gap-2">
+                <p className="text-red-700">
+                  L&apos;e-mail d&apos;invitation n&apos;a pas pu être envoyé. Transmettez vous-même
+                  ces liens d&apos;activation (valables 7 jours, une seule fois) :
+                </p>
+                <ul className="flex flex-col gap-2">
+                  {report.invitationFailures.map((failure) => (
+                    <li key={failure.email} className="flex flex-col gap-1 rounded-lg border p-2">
+                      <span className="font-medium">{failure.email}</span>
+                      <CopyLinkButton link={failure.link} label={`Lien pour ${failure.email}`} />
+                    </li>
+                  ))}
+                </ul>
+              </div>
             )}
           </div>
         )}

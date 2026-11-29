@@ -12,9 +12,10 @@ import { InvitationsService } from "./invitations.service.js";
 export class InvitationsController {
   constructor(private readonly invitationsService: InvitationsService) {}
 
-  // Admin only: sends a (new) invitation link, for example when the first one expired
+  // Admin only: sends a (new) invitation link, for example when the first one expired.
+  // Returns the link when the e-mail could not be sent (see InviteResult).
   @Post()
-  @HttpCode(204)
+  @HttpCode(200)
   @UseGuards(AuthGuard, RolesGuard)
   @Roles(["admin"])
   invite(@Body() body: InviteDto) {

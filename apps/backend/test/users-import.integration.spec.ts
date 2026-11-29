@@ -181,7 +181,7 @@ describe("POST /api/users/import: students from a CSV file (real PostgreSQL data
     expect(await prisma.group.findUnique({ where: { name: "Groupe jamais créé" } })).toBeNull();
   });
 
-  it("keeps the accounts when an e-mail cannot be sent, and says which one", async () => {
+  it("keeps the accounts when an e-mail cannot be sent, and gives its link to the admin", async () => {
     vi.spyOn(app.get(MailService), "sendInvitation").mockImplementation(async (to, link) => {
       if (to === "panne@ecole.fr") {
         throw new ServiceUnavailableException();
@@ -193,7 +193,12 @@ describe("POST /api/users/import: students from a CSV file (real PostgreSQL data
     expect(res.body).toEqual({
       created: 2,
       groupsCreated: [],
-      invitationFailures: ["panne@ecole.fr"],
+      invitationFailures: [
+        {
+          email: "panne@ecole.fr",
+          link: expect.stringMatching(/^http:\/\/localhost:3000\/activation\?token=/),
+        },
+      ],
     });
     expect(sentLinks.map((mail) => mail.to)).toEqual(["recu@ecole.fr"]);
     expect(await prisma.user.findUnique({ where: { email: "panne@ecole.fr" } })).not.toBeNull();

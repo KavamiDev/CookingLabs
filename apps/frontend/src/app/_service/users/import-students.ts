@@ -10,7 +10,8 @@ const TOO_BIG = "Le fichier dépasse 1 Mo";
 export type ImportReport = {
   created: number;
   groupsCreated: string[];
-  invitationFailures: string[];
+  // E-mail not sent: the admin gets the activation link, to send it another way
+  invitationFailures: { email: string; link: string }[];
 };
 
 export type ImportStudentsResult =
