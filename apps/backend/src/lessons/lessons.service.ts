@@ -52,17 +52,17 @@ export class LessonsService {
   async update(courseId: number, lessonId: number, title: string, html: string) {
     const htmlContent = cleanHtml(html);
 
-    // updateMany: its where can check the course too (update only accepts a unique field)
-    const { count } = await this.prisma.lesson.updateMany({
+    const lesson = await this.prisma.lesson.findFirst({
       where: { id: lessonId, courseId },
-      data: { title, htmlContent },
+      select: { id: true },
     });
-    if (count === 0) {
+    if (!lesson) {
       throw new NotFoundException("Leçon introuvable");
     }
-    // The cleaned result, so the admin sees what was really saved
-    return this.prisma.lesson.findUniqueOrThrow({
+    // Returns the cleaned result, so the admin sees what was really saved
+    return this.prisma.lesson.update({
       where: { id: lessonId },
+      data: { title, htmlContent },
       select: { id: true, title: true, position: true, htmlContent: true },
     });
   }

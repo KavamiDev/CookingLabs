@@ -13,8 +13,7 @@ describe("LessonsService", () => {
     lesson: {
       findFirst: vi.fn(),
       create: vi.fn(),
-      updateMany: vi.fn(),
-      findUniqueOrThrow: vi.fn(),
+      update: vi.fn(),
     },
     course: { count: vi.fn() }, // used by CourseAccessService
     lessonProgress: { findUnique: vi.fn(), createMany: vi.fn() },
@@ -176,18 +175,25 @@ describe("LessonsService", () => {
   });
 
   it("update writes only the title and the cleaned HTML of a lesson of this course", async () => {
-    prismaMock.lesson.updateMany.mockResolvedValue({ count: 1 });
+    prismaMock.lesson.findFirst.mockResolvedValue({ id: 2 });
     await service.update(1, 2, "La pâte", "<p>Farine</p><script>alert(1)</script>");
 
-    expect(prismaMock.lesson.updateMany).toHaveBeenCalledWith({
+    expect(prismaMock.lesson.findFirst).toHaveBeenCalledWith({
       where: { id: 2, courseId: 1 },
-      data: { title: "La pâte", htmlContent: "<p>Farine</p>" },
+      select: { id: true },
     });
+    expect(prismaMock.lesson.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: 2 },
+        data: { title: "La pâte", htmlContent: "<p>Farine</p>" },
+      }),
+    );
   });
 
   it("update refuses with 404 a lesson of another course, and an empty content with 400", async () => {
-    prismaMock.lesson.updateMany.mockResolvedValue({ count: 0 });
+    prismaMock.lesson.findFirst.mockResolvedValue(null);
     await expect(service.update(9, 2, "Titre", "<p>x</p>")).rejects.toThrow(NotFoundException);
+    expect(prismaMock.lesson.update).not.toHaveBeenCalled();
     await expect(service.update(1, 2, "Titre", "<script>alert(1)</script>")).rejects.toThrow(
       BadRequestException,
     );
