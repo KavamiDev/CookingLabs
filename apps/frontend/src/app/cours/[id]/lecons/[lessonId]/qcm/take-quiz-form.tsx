@@ -9,6 +9,7 @@ import type { LessonLink } from "@/app/_service/lessons/service";
 import type { AttemptResult, QuizToTake } from "@/app/_service/quizzes/service";
 import { submitAttempt } from "@/app/_service/quizzes/submit-attempt";
 import { Button } from "@/components/ui/button";
+import { MissedQuestions } from "./missed-questions";
 
 type TakeQuizFormProps = {
   courseId: number;
@@ -35,6 +36,13 @@ export function TakeQuizForm({ courseId, lessonId, quiz, nextLesson }: TakeQuizF
       setResult(null);
     };
   }, []);
+
+  // "Réessayer": empties the form for a new attempt, on the same page
+  function restart() {
+    setChecked({});
+    setErrors([]);
+    setResult(null);
+  }
 
   // Radio button: the new choice replaces the previous one. Checkbox: added or removed.
   function toggle(questionId: number, choiceId: number, single: boolean) {
@@ -91,17 +99,30 @@ export function TakeQuizForm({ courseId, lessonId, quiz, nextLesson }: TakeQuizF
               Échoué : il faut au moins {result.passThreshold} %. Relisez la leçon et réessayez.
             </p>
           )}
+          <MissedQuestions questions={result.missedQuestions} />
         </div>
-        <div className="flex flex-col gap-3 sm:flex-row">
-          <Button asChild variant="outline">
-            <Link href={lessonUrl}>Revenir à la leçon</Link>
-          </Button>
-          {result.passed && nextLesson && (
-            <Button asChild>
-              <Link href={`/cours/${courseId}/lecons/${nextLesson.id}`}>Leçon suivante</Link>
+        {result.passed ? (
+          <div className="flex flex-col gap-3 sm:flex-row">
+            <Button asChild variant="outline">
+              <Link href={lessonUrl}>Revenir à la leçon</Link>
             </Button>
-          )}
-        </div>
+            {nextLesson && (
+              <Button asChild>
+                <Link href={`/cours/${courseId}/lecons/${nextLesson.id}`}>Leçon suivante</Link>
+              </Button>
+            )}
+          </div>
+        ) : (
+          <div className="flex flex-col gap-3 sm:flex-row">
+            <Button asChild variant="outline">
+              <Link href={lessonUrl}>Revoir la leçon</Link>
+            </Button>
+            {/* A new attempt on the same page: the form is emptied */}
+            <Button type="button" onClick={restart}>
+              Réessayer
+            </Button>
+          </div>
+        )}
       </section>
     );
   }

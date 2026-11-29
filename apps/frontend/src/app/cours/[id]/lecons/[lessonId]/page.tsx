@@ -2,11 +2,12 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { requireUser } from "@/app/_service/auth/session";
 import { fetchLesson, type LessonLink } from "@/app/_service/lessons/service";
-import { fetchQuizWithAnswers } from "@/app/_service/quizzes/queries";
+import { fetchLastAttempt, fetchQuizWithAnswers } from "@/app/_service/quizzes/queries";
 import { CourseAccessDenied } from "@/components/course-access-denied";
 import { Button } from "@/components/ui/button";
 import { CompleteLessonButton } from "./complete-lesson-button";
 import { ImportQuizForm } from "./import-quiz-form";
+import { MissedQuestions } from "./qcm/missed-questions";
 import { QuizPreview } from "./quiz-preview";
 
 type LessonParams = Promise<{ id: string; lessonId: string }>;
@@ -113,8 +114,9 @@ async function AdminQuiz({ courseId, lessonId }: { courseId: number; lessonId: n
   );
 }
 
-// Quiz of the lesson for a student: a link to take it, or the success once passed
-function StudentQuiz({
+// Quiz of the lesson for a student: a link to take it, the failure of the last attempt with
+// its wrong questions, or the success once passed (a success stays acquired)
+async function StudentQuiz({
   courseId,
   lessonId,
   completed,
@@ -123,20 +125,36 @@ function StudentQuiz({
   lessonId: number;
   completed: boolean;
 }) {
+  // Only useful while the lesson is not completed: after a success, no failure is shown
+  const lastAttempt = completed ? null : await fetchLastAttempt(courseId, lessonId);
+  const failed = lastAttempt !== null && !lastAttempt.passed;
+  const quizUrl = `/cours/${courseId}/lecons/${lessonId}/qcm`;
+
   return (
     <section aria-labelledby="student-quiz-heading" className="flex flex-col gap-3 border-t pt-6">
       <h2 id="student-quiz-heading" className="font-semibold text-lg">
         QCM de la leçon
       </h2>
-      {completed ? (
-        <p className="font-semibold text-green-700">✓ Leçon terminée : QCM réussi</p>
-      ) : (
+      {completed && <p className="font-semibold text-green-700">✓ Leçon terminée : QCM réussi</p>}
+      {!completed && !failed && (
         <p className="text-muted-foreground">Réussissez le QCM pour terminer cette leçon.</p>
+      )}
+      {failed && (
+        <div className="flex flex-col gap-2 rounded-xl border border-red-200 bg-red-50 p-4">
+          <p className="font-semibold text-red-700">
+            <span aria-hidden="true">✗</span> QCM échoué : {lastAttempt.score} % à votre dernière
+            tentative (seuil de réussite : {lastAttempt.passThreshold} %)
+          </p>
+          <MissedQuestions questions={lastAttempt.missedQuestions} />
+          <p className="text-sm text-muted-foreground">
+            Relisez la leçon ci-dessus, puis réessayez.
+          </p>
+        </div>
       )}
       <div>
         <Button asChild variant={completed ? "outline" : "default"}>
-          <Link href={`/cours/${courseId}/lecons/${lessonId}/qcm`}>
-            {completed ? "Repasser le QCM" : "Passer le QCM"}
+          <Link href={quizUrl}>
+            {completed ? "Repasser le QCM" : failed ? "Réessayer le QCM" : "Passer le QCM"}
           </Link>
         </Button>
       </div>

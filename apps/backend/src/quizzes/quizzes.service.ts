@@ -3,7 +3,13 @@ import type { JwtPayload } from "../auth/auth.guard.js";
 import { CourseAccessService } from "../courses/course-access.service.js";
 import type { Prisma } from "../generated/prisma/client.js";
 import { PrismaService } from "../prisma/prisma.service.js";
-import { checkAnswers, gradeQuiz, type SubmittedAnswer } from "./grade-quiz.js";
+import {
+  answersFromChoiceIds,
+  checkAnswers,
+  gradeQuiz,
+  type QuizGrade,
+  type SubmittedAnswer,
+} from "./grade-quiz.js";
 import type { QuizFile } from "./validate-quiz.js";
 
 // What the admin sees: the questions in file order, with the right answers.
@@ -40,6 +46,15 @@ const QUIZ_FOR_STUDENT = {
     },
   },
 } satisfies Prisma.QuizSelect;
+
+// The wrong questions of an attempt, numbered like the student sees them (from 1).
+// Only the number and the text: the right answers are never sent, the student can try again.
+function describeMissedQuestions(questions: { id: number; text: string }[], grade: QuizGrade) {
+  return questions
+    .map((question, index) => ({ id: question.id, number: index + 1, text: question.text }))
+    .filter((question) => grade.missedQuestionIds.includes(question.id))
+    .map(({ number, text }) => ({ number, text }));
+}
 
 // Business logic for quizzes: the controller only receives the request and calls this service
 @Injectable()
@@ -171,7 +186,7 @@ export class QuizzesService {
       return created;
     });
 
-    // The result only: which questions are wrong is for A012 (and the right answers are never sent)
+    // The result, with the wrong questions (but never the right answers)
     return {
       attemptId: attempt.id,
       score: grade.score,
@@ -179,6 +194,55 @@ export class QuizzesService {
       passed,
       correctCount: grade.correctCount,
       totalQuestions: grade.totalQuestions,
+      missedQuestions: describeMissedQuestions(quiz.questions, grade),
+    };
+  }
+
+  // The last attempt of the logged-in student on this quiz, with its wrong questions.
+  // There is no attempt id in the route: the attempt is always searched with userId = the
+  // logged-in user, so a student can never read the attempt of another student.
+  async findLastAttempt(user: JwtPayload, courseId: number, lessonId: number) {
+    await this.courseAccess.checkCanRead(user, courseId);
+    const quiz = await this.prisma.quiz.findFirst({
+      where: { lessonId, lesson: { courseId } },
+      select: QUIZ_WITH_ANSWERS,
+    });
+    if (!quiz) {
+      throw new NotFoundException("Cette leçon n'a pas de QCM");
+    }
+
+    const attempt = await this.prisma.quizAttempt.findFirst({
+      where: { quizId: quiz.id, userId: user.sub },
+      // The most recent one (id as a tie-breaker: two attempts in the same millisecond)
+      orderBy: [{ submittedAt: "desc" }, { id: "desc" }],
+      select: {
+        id: true,
+        score: true,
+        passed: true,
+        submittedAt: true,
+        answers: { select: { choiceId: true } },
+      },
+    });
+    if (!attempt) {
+      throw new NotFoundException("Aucune tentative pour ce QCM");
+    }
+
+    // The saved choices are graded again to know which questions were wrong
+    const answers = answersFromChoiceIds(
+      quiz.questions,
+      attempt.answers.map((answer) => answer.choiceId),
+    );
+    const grade = gradeQuiz(quiz.questions, answers);
+    return {
+      attemptId: attempt.id,
+      // The score saved at the time of the attempt
+      score: attempt.score,
+      passThreshold: quiz.passThreshold,
+      passed: attempt.passed,
+      correctCount: grade.correctCount,
+      totalQuestions: grade.totalQuestions,
+      missedQuestions: describeMissedQuestions(quiz.questions, grade),
+      submittedAt: attempt.submittedAt,
     };
   }
 }

@@ -43,13 +43,24 @@ export function getMailConfig(env: NodeJS.ProcessEnv = process.env): {
   };
 }
 
+// Reads a number of requests per minute from the variable `name` (defaultLimit when not set)
+function readRateLimit(env: NodeJS.ProcessEnv, name: string, defaultLimit: number): number {
+  const value = env[name]?.trim() || String(defaultLimit);
+  const limit = Number(value);
+  if (!Number.isInteger(limit) || limit < 1) {
+    throw new Error(`${name} must be a whole number >= 1, got "${value}"`);
+  }
+  return limit;
+}
+
 // Number of login (and invitation) attempts allowed per minute and per IP. 10 by default.
 // Only the end-to-end tests raise it: all their browsers share the same IP (localhost).
 export function getLoginRateLimit(env: NodeJS.ProcessEnv = process.env): number {
-  const value = env.LOGIN_RATE_LIMIT?.trim() || "10";
-  const limit = Number(value);
-  if (!Number.isInteger(limit) || limit < 1) {
-    throw new Error(`LOGIN_RATE_LIMIT must be a whole number >= 1, got "${value}"`);
-  }
-  return limit;
+  return readRateLimit(env, "LOGIN_RATE_LIMIT", 10);
+}
+
+// Number of requests allowed per minute and per IP on the other routes. 100 by default.
+// Same reason: only the end-to-end tests raise it.
+export function getApiRateLimit(env: NodeJS.ProcessEnv = process.env): number {
+  return readRateLimit(env, "API_RATE_LIMIT", 100);
 }
